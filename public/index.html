@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Compilador Pawn para SA-MP</title>
+<meta name="description" content="Compile scripts .pwn do SA-MP direto no navegador e baixe o .amx.">
+<!-- Créditos: DylanFonseca -->
+<style>
+  :root {
+    --concrete: #dcd8cf;
+    --paper: #efece5;
+    --ink: #1c1d1a;
+    --muted: #5d5f57;
+    --line: #b9b4a8;
+    --grove: #1f7a45;
+    --grove-dark: #165a33;
+    --err: #b3261e;
+    --warn: #8a5a00;
+    --err-bg: #f4d9d6;
+    --warn-bg: #f2e5c4;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --lh: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--concrete); color: var(--ink); font-family: var(--sans); }
+  body {
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 14px 12px 28px; }
+
+  header h1 { font-size: 1.35rem; margin: 6px 0 2px; letter-spacing: -0.01em; }
+  header p { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+  button, .filebtn {
+    font: inherit; font-size: 0.95rem; min-height: 44px; padding: 0 14px;
+    border: 1.5px solid var(--ink); background: var(--paper); color: var(--ink);
+    border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+  }
+  button:focus-visible, .filebtn:focus-within, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--grove); outline-offset: 2px;
+  }
+  button.primary { background: var(--grove); border-color: var(--grove-dark); color: #fff; font-weight: 700; padding: 0 22px; }
+  button.primary:active { background: var(--grove-dark); }
+  button[disabled] { opacity: 0.55; cursor: default; }
+  .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .spacer { flex: 1 1 auto; }
+
+  .editor {
+    display: flex; border: 1.5px solid var(--ink); border-radius: 6px; background: #fbfaf6;
+    height: 52vh; min-height: 300px; overflow: hidden;
+  }
+  .gutter {
+    flex: 0 0 auto; min-width: 3.2em; padding: 10px 8px 10px 6px; text-align: right;
+    background: var(--paper); border-right: 1px solid var(--line); color: var(--muted);
+    font-family: var(--mono); font-size: 13px; line-height: var(--lh);
+    overflow: hidden; user-select: none;
+  }
+  .gutter span { display: block; height: var(--lh); }
+  .gutter span.err { color: #fff; background: var(--err); margin: 0 -8px 0 -6px; padding: 0 8px 0 6px; font-weight: 700; }
+  .gutter span.warn { color: #fff; background: var(--warn); margin: 0 -8px 0 -6px; padding: 0 8px 0 6px; font-weight: 700; }
+  textarea#code {
+    flex: 1 1 auto; min-width: 0; border: 0; resize: none; background: transparent; color: var(--ink);
+    font-family: var(--mono); font-size: 16px; line-height: var(--lh); padding: 10px 12px;
+    white-space: pre; overflow: auto; tab-size: 4; -moz-tab-size: 4;
+  }
+  textarea#code:focus-visible { outline-offset: -3px; }
+
+  .options { margin: 10px 0; }
+  .options summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+  .options .grid { display: grid; gap: 10px; padding: 4px 0 8px; }
+  .options label { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+  .options input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--grove); }
+  .options select, .options input[type=text] {
+    font: inherit; min-height: 40px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--paper); color: var(--ink);
+  }
+  .options input[type=text] { width: 12em; }
+
+  #result { margin-top: 14px; }
+  .status { padding: 12px 14px; border-radius: 6px; font-weight: 700; border: 1.5px solid; }
+  .status.ok { background: #d3e8da; border-color: var(--grove); color: var(--grove-dark); }
+  .status.fail { background: var(--err-bg); border-color: var(--err); color: var(--err); }
+  .status.busy { background: var(--paper); border-color: var(--line); color: var(--muted); }
+  .status .sub { display: block; font-weight: 400; color: var(--ink); margin-top: 2px; font-size: 0.92rem; }
+
+  .diags { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+  .diags button {
+    width: 100%; text-align: left; justify-content: flex-start; align-items: flex-start; flex-direction: column; gap: 2px;
+    padding: 8px 12px; min-height: 44px; border-width: 1.5px;
+  }
+  .diags .err { background: var(--err-bg); border-color: var(--err); }
+  .diags .warn { background: var(--warn-bg); border-color: var(--warn); }
+  .diags .where { font-family: var(--mono); font-size: 0.82rem; color: var(--muted); }
+  .diags .msg { font-size: 0.95rem; overflow-wrap: anywhere; }
+
+  .download { margin-top: 10px; }
+  details.raw { margin-top: 12px; }
+  details.raw summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
+  pre#raw {
+    margin: 0; padding: 12px; background: #23251f; color: #e9e6da; border-radius: 6px;
+    font-family: var(--mono); font-size: 13px; line-height: 1.5; overflow: auto; white-space: pre; max-height: 320px;
+  }
+
+  footer { margin-top: 26px; color: var(--muted); font-size: 0.85rem; }
+
+  @media (min-width: 700px) {
+    .wrap { padding-top: 28px; }
+    .editor { height: 58vh; }
+    textarea#code { font-size: 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Compilador Pawn para SA-MP</h1>
+    <p>Escreva ou abra um .pwn, compile e baixe o .amx.</p>
+  </header>
+
+  <div class="bar">
+    <button class="primary" id="compileBtn" type="button">Compilar</button>
+    <label class="filebtn">Abrir .pwn<input type="file" id="openFile" accept=".pwn,.inc,.txt,text/plain"></label>
+    <span class="spacer"></span>
+    <button type="button" id="resetBtn">Exemplo</button>
+  </div>
+
+  <div class="editor">
+    <div class="gutter" id="gutter" aria-hidden="true"></div>
+    <textarea id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" aria-label="Código Pawn"></textarea>
+  </div>
+
+  <details class="options">
+    <summary>Opções de compilação</summary>
+    <div class="grid">
+      <label><input type="checkbox" id="optSemi"> Exigir ponto e vírgula (-;+)</label>
+      <label><input type="checkbox" id="optParens"> Exigir parênteses em chamadas (-(+)</label>
+      <label>Debug
+        <select id="optDebug">
+          <option value="0">0 · nenhum</option>
+          <option value="1">1 · verificações de runtime</option>
+          <option value="2">2 · mais verificações</option>
+          <option value="3" selected>3 · completo (padrão)</option>
+        </select>
+      </label>
+      <label>Nome do arquivo <input type="text" id="fileName" value="gamemode" inputmode="text" autocapitalize="off" autocomplete="off"></label>
+    </div>
+  </details>
+
+  <section id="result" aria-live="polite"></section>
+
+  <footer>Feito por DylanFonseca</footer>
+</div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'samp-web-compiler:code';
+  const TEMPLATE = [
+    '#include <a_samp>',
+    '',
+    'main()',
+    '{',
+    '\tprint("Gamemode iniciado.");',
+    '}',
+    '',
+    'public OnGameModeInit()',
+    '{',
+    '\tSetGameModeText("Meu servidor");',
+    '\tAddPlayerClass(0, 1958.33, 1343.12, 15.36, 269.15, 0, 0, 0, 0, 0, 0);',
+    '\treturn 1;',
+    '}',
+    ''
+  ].join('\n');
+
+  const $ = (id) => document.getElementById(id);
+  const code = $('code'), gutter = $('gutter'), result = $('result'), btn = $('compileBtn');
+  let marks = new Map(); // linha -> 'err' | 'warn'
+
+  function save() { try { localStorage.setItem(STORAGE_KEY, code.value); } catch (_) {} }
+  function load() { try { return localStorage.getItem(STORAGE_KEY); } catch (_) { return null; } }
+
+  function renderGutter() {
+    const n = code.value.split('\n').length;
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i <= n; i++) {
+      const s = document.createElement('span');
+      s.textContent = i;
+      if (marks.has(i)) s.className = marks.get(i);
+      frag.appendChild(s);
+    }
+    gutter.replaceChildren(frag);
+    gutter.scrollTop = code.scrollTop;
+  }
+
+  function jumpToLine(line) {
+    const lines = code.value.split('\n');
+    let pos = 0;
+    for (let i = 0; i < line - 1 && i < lines.length; i++) pos += lines[i].length + 1;
+    const end = pos + (lines[line - 1] || '').length;
+    code.focus();
+    code.setSelectionRange(pos, end);
+    const lh = parseFloat(getComputedStyle(code).lineHeight) || 22;
+    code.scrollTop = Math.max(0, (line - 3) * lh);
+    code.scrollLeft = 0;
+    gutter.scrollTop = code.scrollTop;
+    code.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  code.addEventListener('input', () => { marks = new Map(); renderGutter(); save(); });
+  code.addEventListener('scroll', () => { gutter.scrollTop = code.scrollTop; });
+  code.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = code.selectionStart, en = code.selectionEnd;
+      code.value = code.value.slice(0, s) + '\t' + code.value.slice(en);
+      code.selectionStart = code.selectionEnd = s + 1;
+      code.dispatchEvent(new Event('input'));
+    }
+  });
+
+  $('openFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    code.value = await f.text();
+    const base = f.name.replace(/\.[^.]+$/, '');
+    if (base) $('fileName').value = base.replace(/[^\w\-]/g, '_');
+    marks = new Map(); renderGutter(); save();
+    result.replaceChildren();
+    e.target.value = '';
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    if (code.value.trim() && code.value !== TEMPLATE && !confirm('Substituir o código atual pelo exemplo?')) return;
+    code.value = TEMPLATE; marks = new Map(); renderGutter(); save(); result.replaceChildren();
+  });
+
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function b64ToBlob(b64) {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: 'application/octet-stream' });
+  }
+
+  function safeName() {
+    const n = ($('fileName').value || 'gamemode').trim().replace(/\.amx$/i, '').replace(/[^\w\-]/g, '_');
+    return (n || 'gamemode') + '.amx';
+  }
+
+  function showResult(data) {
+    const diags = data.diagnostics || [];
+    const errors = diags.filter((d) => d.type === 'error').length;
+    const warns = diags.filter((d) => d.type === 'warning').length;
+    marks = new Map();
+    diags.forEach((d) => { if (marks.get(d.line) !== 'err') marks.set(d.line, d.type === 'error' ? 'err' : 'warn'); });
+    renderGutter();
+
+    const frag = document.createDocumentFragment();
+    const status = el('div', 'status ' + (data.ok ? 'ok' : 'fail'));
+    if (data.ok) {
+      status.append('Compilado com sucesso');
+      status.append(el('span', 'sub', (data.size / 1024).toFixed(1) + ' KB' + (warns ? ' · ' + warns + (warns === 1 ? ' aviso' : ' avisos') : '')));
+    } else {
+      status.append('A compilação falhou');
+      const parts = [];
+      if (errors) parts.push(errors + (errors === 1 ? ' erro' : ' erros'));
+      if (warns) parts.push(warns + (warns === 1 ? ' aviso' : ' avisos'));
+      if (parts.length) status.append(el('span', 'sub', parts.join(', ')));
+    }
+    frag.append(status);
+
+    if (data.ok && data.amx) {
+      const dl = el('button', 'primary download', 'Baixar ' + safeName());
+      dl.type = 'button';
+      dl.addEventListener('click', () => {
+        const url = URL.createObjectURL(b64ToBlob(data.amx));
+        const a = document.createElement('a');
+        a.href = url; a.download = safeName();
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+      });
+      frag.append(dl);
+    }
+
+    if (diags.length) {
+      const ul = el('ul', 'diags');
+      diags.forEach((d) => {
+        const li = el('li');
+        const b = el('button', d.type === 'error' ? 'err' : 'warn');
+        b.type = 'button';
+        b.append(el('span', 'where', (d.type === 'error' ? 'Erro ' : 'Aviso ') + d.code + ' · linha ' + d.line));
+        b.append(el('span', 'msg', d.message));
+        b.addEventListener('click', () => jumpToLine(d.line));
+        li.append(b); ul.append(li);
+      });
+      frag.append(ul);
+    }
+
+    if (data.output) {
+      const det = el('details', 'raw');
+      det.append(el('summary', null, 'Saída completa do pawncc'));
+      const pre = el('pre'); pre.id = 'raw'; pre.textContent = data.output;
+      det.append(pre);
+      if (!data.ok && !diags.length) det.open = true;
+      frag.append(det);
+    }
+    result.replaceChildren(frag);
+    result.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    const busy = el('div', 'status busy', 'Compilando…');
+    result.replaceChildren(busy);
+    try {
+      const res = await fetch('/api/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: code.value,
+          options: {
+            semicolons: $('optSemi').checked,
+            parens: $('optParens').checked,
+            debug: Number($('optDebug').value)
+          }
+        })
+      });
+      let data;
+      try { data = await res.json(); } catch (_) { data = { ok: false, output: 'O servidor respondeu algo inesperado (' + res.status + ').' }; }
+      showResult(data);
+    } catch (err) {
+      showResult({ ok: false, output: 'Não consegui falar com o servidor: ' + err.message });
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  code.value = load() || TEMPLATE;
+  renderGutter();
+})();
+</script>
+</body>
+</html>
